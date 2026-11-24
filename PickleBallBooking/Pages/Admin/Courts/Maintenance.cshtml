@@ -1,22 +1,262 @@
 @page "/Admin/Courts/Maintenance"
 @model PickleBallBooking.Pages.Admin.Courts.MaintenanceModel
 @{
-    ViewData["Title"] = "Court Maintenance Schedule";
+    ViewData["Title"] = "Court Maintenance Management";
 }
 
-<h1>Court Maintenance Schedule</h1>
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <div>
+        <h1 class="h3 mb-0">Court Maintenance Management</h1>
+        <p class="text-muted small mb-0">Schedule one-off or date-range court closures, and manage recurring slot maintenance.</p>
+    </div>
+</div>
 
 @if (!string.IsNullOrEmpty(Model.StatusMessage))
 {
     <div class="alert alert-success alert-dismissible fade show" role="alert">
-        @Model.StatusMessage
+        <i class="bi bi-check-circle me-1"></i> @Model.StatusMessage
         <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
     </div>
 }
 
+@if (!string.IsNullOrEmpty(Model.ErrorMessage))
+{
+    <div class="alert alert-danger alert-dismissible fade show" role="alert">
+        <i class="bi bi-exclamation-triangle-fill me-1"></i> @Model.ErrorMessage
+        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+    </div>
+}
+
+@* Booking Conflicts Alert / Warning *@
+@if (Model.Conflicts.Any())
+{
+    <div class="card border-warning mb-4 shadow-sm">
+        <div class="card-header bg-warning bg-opacity-25 text-dark fw-bold">
+            <i class="bi bi-exclamation-octagon-fill text-warning me-2"></i>
+            Active Booking Conflict Warning (@Model.Conflicts.Count bookings affected)
+        </div>
+        <div class="card-body">
+            <p class="card-text text-muted mb-3">
+                The selected maintenance window overlaps with active customer bookings. Scheduling this maintenance will block new bookings, but existing bookings will be affected. Please review:
+            </p>
+            <div class="table-responsive mb-3">
+                <table class="table table-sm table-striped align-middle">
+                    <thead>
+                        <tr>
+                            <th>Ref</th>
+                            <th>Customer</th>
+                            <th>Phone</th>
+                            <th>Date</th>
+                            <th>Time Slot</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var c in Model.Conflicts)
+                        {
+                            <tr>
+                                <td><code>@c.BookingReference</code></td>
+                                <td class="fw-semibold">@c.CustomerName</td>
+                                <td>@c.CustomerPhone</td>
+                                <td>@c.BookingDate.ToString("MMM dd, yyyy")</td>
+                                <td>@PickleBallBooking.Services.AppClock.To12HourRange(c.StartTime, c.EndTime)</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+
+            <form method="post" asp-page-handler="ScheduleMaintenance" class="d-inline">
+                <input type="hidden" asp-for="NewSchedule.CourtId" />
+                <input type="hidden" asp-for="NewSchedule.StartDate" />
+                <input type="hidden" asp-for="NewSchedule.EndDate" />
+                <input type="hidden" asp-for="NewSchedule.IsAllDay" />
+                <input type="hidden" asp-for="NewSchedule.StartTime" />
+                <input type="hidden" asp-for="NewSchedule.EndTime" />
+                <input type="hidden" asp-for="NewSchedule.Reason" />
+                <input type="hidden" name="NewSchedule.Force" value="true" />
+                <button type="submit" class="btn btn-warning fw-semibold">
+                    <i class="bi bi-shield-exclamation me-1"></i> Proceed Anyway &amp; Overwrite Maintenance
+                </button>
+            </form>
+        </div>
+    </div>
+}
+
+<!-- SECTION 1: Scheduled Date-Specific Maintenance -->
+<div class="row g-4 mb-5">
+    <div class="col-lg-5">
+        <div class="card h-100 shadow-sm border-0">
+            <div class="card-header bg-primary text-white py-3">
+                <h5 class="card-title mb-0 fs-6">
+                    <i class="bi bi-calendar-plus me-2"></i>Schedule Date-Specific Maintenance
+                </h5>
+            </div>
+            <div class="card-body">
+                <p class="text-muted small mb-3">
+                    Block a specific court for a single date or date range. On these dates, the court will show as Under Maintenance in the customer booking calendar.
+                </p>
+
+                <form method="post" asp-page-handler="ScheduleMaintenance">
+                    <div class="mb-3">
+                        <label asp-for="NewSchedule.CourtId" class="form-label fw-semibold">Court <span class="text-danger">*</span></label>
+                        <select asp-for="NewSchedule.CourtId" class="form-select" required>
+                            <option value="">-- Select Court --</option>
+                            @foreach (var court in Model.Courts)
+                            {
+                                <option value="@court.Id">@court.Name</option>
+                            }
+                        </select>
+                    </div>
+
+                    <div class="row g-2 mb-3">
+                        <div class="col-6">
+                            <label asp-for="NewSchedule.StartDate" class="form-label fw-semibold">Start Date <span class="text-danger">*</span></label>
+                            <input type="date" asp-for="NewSchedule.StartDate" class="form-control" required />
+                        </div>
+                        <div class="col-6">
+                            <label asp-for="NewSchedule.EndDate" class="form-label fw-semibold">End Date <span class="text-danger">*</span></label>
+                            <input type="date" asp-for="NewSchedule.EndDate" class="form-control" required />
+                        </div>
+                    </div>
+
+                    <div class="form-check form-switch mb-3">
+                        <input class="form-check-input" type="checkbox" asp-for="NewSchedule.IsAllDay" id="isAllDaySwitch" checked />
+                        <label class="form-check-label fw-semibold" for="isAllDaySwitch">All-Day Maintenance (Full Day)</label>
+                    </div>
+
+                    <div id="timeRangeInputs" class="row g-2 mb-3 d-none">
+                        <div class="col-6">
+                            <label asp-for="NewSchedule.StartTime" class="form-label fw-semibold">Start Time</label>
+                            <input type="time" asp-for="NewSchedule.StartTime" class="form-control" />
+                        </div>
+                        <div class="col-6">
+                            <label asp-for="NewSchedule.EndTime" class="form-label fw-semibold">End Time</label>
+                            <input type="time" asp-for="NewSchedule.EndTime" class="form-control" />
+                        </div>
+                    </div>
+
+                    <div class="mb-3">
+                        <label asp-for="NewSchedule.Reason" class="form-label fw-semibold">Reason / Note</label>
+                        <input type="text" asp-for="NewSchedule.Reason" class="form-control" placeholder="e.g. Surface resurfacing, Net replacement, Private tournament" />
+                        <div class="form-text">Visible to customers when viewing court availability.</div>
+                    </div>
+
+                    <button type="submit" class="btn btn-primary w-100">
+                        <i class="bi bi-calendar-check me-1"></i> Schedule Maintenance
+                    </button>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-7">
+        <div class="card h-100 shadow-sm border-0">
+            <div class="card-header bg-light py-3 d-flex justify-content-between align-items-center">
+                <h5 class="card-title mb-0 fs-6 fw-bold">
+                    <i class="bi bi-calendar-event me-2 text-primary"></i>Scheduled Maintenance Windows
+                </h5>
+                <span class="badge bg-secondary">@Model.ScheduledMaintenances.Count</span>
+            </div>
+            <div class="card-body p-0">
+                @if (Model.ScheduledMaintenances.Count == 0)
+                {
+                    <div class="p-4 text-center text-muted">
+                        <i class="bi bi-calendar-x fs-1 d-block mb-2 text-secondary opacity-50"></i>
+                        <p class="mb-0">No upcoming date-specific maintenance scheduled.</p>
+                        <small>Use the form on the left to schedule court closures for specific dates.</small>
+                    </div>
+                }
+                else
+                {
+                    <div class="table-responsive">
+                        <table class="table table-hover align-middle mb-0">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>Court</th>
+                                    <th>Dates</th>
+                                    <th>Hours</th>
+                                    <th>Reason</th>
+                                    <th class="text-end">Action</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var m in Model.ScheduledMaintenances)
+                                {
+                                    var isSingleDay = m.StartDate == m.EndDate;
+                                    var isAllDay = !m.StartTime.HasValue && !m.EndTime.HasValue;
+                                    var isPast = m.EndDate < PickleBallBooking.Services.AppClock.TodayLocal;
+                                    <tr class="@(isPast ? "opacity-75 text-muted" : "")">
+                                        <td class="fw-semibold">
+                                            @m.Court?.Name
+                                            @if (isPast)
+                                            {
+                                                <span class="badge bg-light text-muted border ms-1">Past</span>
+                                            }
+                                        </td>
+                                        <td>
+                                            @if (isSingleDay)
+                                            {
+                                                <span>@m.StartDate.ToString("MMM dd, yyyy")</span>
+                                            }
+                                            else
+                                            {
+                                                <span>@m.StartDate.ToString("MMM dd") – @m.EndDate.ToString("MMM dd, yyyy")</span>
+                                            }
+                                        </td>
+                                        <td>
+                                            @if (isAllDay)
+                                            {
+                                                <span class="badge bg-info text-dark">Full Day</span>
+                                            }
+                                            else
+                                            {
+                                                <span class="small">@PickleBallBooking.Services.AppClock.To12HourRange(m.StartTime ?? TimeSpan.Zero, m.EndTime ?? TimeSpan.Zero)</span>
+                                            }
+                                        </td>
+                                        <td class="small">
+                                            @if (!string.IsNullOrWhiteSpace(m.Reason))
+                                            {
+                                                <span title="@m.Reason">
+                                                    <i class="bi bi-wrench me-1 text-warning"></i>@m.Reason
+                                                </span>
+                                            }
+                                            else
+                                            {
+                                                <span class="text-muted italic">Scheduled Maintenance</span>
+                                            }
+                                        </td>
+                                        <td class="text-end">
+                                            <form method="post" asp-page-handler="DeleteSchedule" class="d-inline" onsubmit="return confirm('Remove scheduled maintenance for @m.Court?.Name?');">
+                                                <input type="hidden" name="scheduleId" value="@m.Id" />
+                                                <button type="submit" class="btn btn-sm btn-outline-danger" title="Remove Maintenance">
+                                                    <i class="bi bi-trash"></i>
+                                                </button>
+                                            </form>
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+</div>
+
+<hr class="my-4" />
+
+<!-- SECTION 2: Daily Recurring Slot Maintenance (Standing Template) -->
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <div>
+        <h2 class="h5 mb-0 fw-bold">Daily Recurring Slot Maintenance</h2>
+        <p class="text-muted small mb-0">These slots are permanently set to maintenance for every single day (e.g. daily cleaning or standing venue closure).</p>
+    </div>
+</div>
+
 <form method="get" class="row row-cols-lg-auto g-2 align-items-end mb-4">
     <div class="col-12">
-        <label asp-for="SelectedCourtId" class="form-label">Court</label>
+        <label asp-for="SelectedCourtId" class="form-label">Filter Court</label>
         <select asp-for="SelectedCourtId" class="form-select">
             <option value="">All Courts</option>
             @foreach (var court in Model.Courts)
@@ -26,7 +266,7 @@
         </select>
     </div>
     <div class="col-12">
-        <button type="submit" class="btn btn-primary">Filter</button>
+        <button type="submit" class="btn btn-outline-primary">Filter</button>
     </div>
 </form>
 
@@ -40,13 +280,9 @@ else if (Model.TimeSlots.Count == 0)
 }
 else
 {
-    <p class="text-muted mb-3">
-        Manage court availability and maintenance schedules. Click a slot button to toggle or click the note icon to add/edit a reason note.
-    </p>
-
     <div class="table-responsive">
         <table class="table table-bordered text-center align-middle">
-            <thead>
+            <thead class="table-light">
                 <tr>
                     <th style="min-width: 140px;">Time</th>
                     @foreach (var court in Model.Courts)
@@ -197,6 +433,20 @@ else
                         document.getElementById('modalStatus').value = status;
                         document.getElementById('modalNote').value = note;
                     });
+                }
+
+                var allDaySwitch = document.getElementById('isAllDaySwitch');
+                var timeRangeInputs = document.getElementById('timeRangeInputs');
+                if (allDaySwitch && timeRangeInputs) {
+                    function updateTimeVisibility() {
+                        if (allDaySwitch.checked) {
+                            timeRangeInputs.classList.add('d-none');
+                        } else {
+                            timeRangeInputs.classList.remove('d-none');
+                        }
+                    }
+                    allDaySwitch.addEventListener('change', updateTimeVisibility);
+                    updateTimeVisibility();
                 }
             });
         </script>

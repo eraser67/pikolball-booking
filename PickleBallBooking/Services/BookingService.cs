@@ -103,7 +103,21 @@ public class BookingService : IBookingService
                 && cts.TimeSlot.StartTime < effectiveEnd
                 && (cts.TimeSlot.EndTime == TimeSpan.Zero ? TimeSpan.FromHours(24) : cts.TimeSlot.EndTime) > startTime);
 
-        return !sameDayMaintenance;
+        if (sameDayMaintenance)
+        {
+            return false;
+        }
+
+        // 4b. Court-level scheduled date maintenance
+        var scheduledMaintenance = await _context.CourtMaintenanceSchedules
+            .AnyAsync(m =>
+                m.CourtId == courtId
+                && m.StartDate <= bookingDate
+                && m.EndDate >= bookingDate
+                && (m.StartTime ?? TimeSpan.Zero) < effectiveEnd
+                && ((m.EndTime == null || m.EndTime == TimeSpan.Zero) ? TimeSpan.FromHours(24) : m.EndTime.Value) > startTime);
+
+        return !scheduledMaintenance;
     }
 
     public async Task<Booking?> LookupBookingAsync(string bookingReference, string contactInfo)
@@ -465,12 +479,39 @@ public class BookingService : IBookingService
             .GroupBy(bts => bts.TimeSlotId)
             .ToDictionary(g => g.Key, g => FormatBookerDisplayName(g.First().CustomerName));
 
-        // Get maintenance slot data for this court
+        // Get maintenance slot data for this court (standing daily template)
         var maintenanceSlots = (await _context.CourtTimeSlots
             .Where(cts => cts.CourtId == courtId && cts.AvailabilityStatus == CourtTimeSlotStatus.Maintenance)
             .Select(cts => new { cts.TimeSlotId, cts.MaintenanceNote })
             .ToListAsync())
             .ToDictionary(cts => cts.TimeSlotId, cts => cts.MaintenanceNote);
+
+        // Include date-specific scheduled maintenance for this court on bookingDate
+        var scheduledMaintenance = await _context.CourtMaintenanceSchedules
+            .Where(m => m.CourtId == courtId
+                && m.StartDate <= bookingDate
+                && m.EndDate >= bookingDate)
+            .ToListAsync();
+
+        if (scheduledMaintenance.Count > 0)
+        {
+            foreach (var schedule in scheduledMaintenance)
+            {
+                var mStart = schedule.StartTime ?? TimeSpan.Zero;
+                var mEnd = (schedule.EndTime == null || schedule.EndTime == TimeSpan.Zero) ? TimeSpan.FromHours(24) : schedule.EndTime.Value;
+
+                foreach (var ts in timeSlots)
+                {
+                    var tsEnd = ts.EndTime == TimeSpan.Zero ? TimeSpan.FromHours(24) : ts.EndTime;
+                    if (ts.StartTime < mEnd && tsEnd > mStart)
+                    {
+                        maintenanceSlots[ts.Id] = !string.IsNullOrWhiteSpace(schedule.Reason)
+                            ? schedule.Reason
+                            : (maintenanceSlots.GetValueOrDefault(ts.Id) ?? "Scheduled Maintenance");
+                    }
+                }
+            }
+        }
 
         return BuildAvailability(timeSlots, bookedSlotIds, maintenanceSlots, bookedNames);
     }
@@ -501,7 +542,7 @@ public class BookingService : IBookingService
                 g => g.GroupBy(x => x.TimeSlotId)
                       .ToDictionary(x => x.Key, x => FormatBookerDisplayName(x.First().CustomerName)));
 
-        // Maintenance slots for all requested courts in a single query.
+        // Maintenance slots for all requested courts in a single query (standing daily template).
         var maintenanceByCourt = (await _context.CourtTimeSlots
                 .Where(cts => courtIdList.Contains(cts.CourtId)
                     && cts.AvailabilityStatus == CourtTimeSlotStatus.Maintenance)
@@ -510,14 +551,46 @@ public class BookingService : IBookingService
             .GroupBy(x => x.CourtId)
             .ToDictionary(g => g.Key, g => g.ToDictionary(x => x.TimeSlotId, x => x.MaintenanceNote));
 
+        // Date-specific scheduled maintenance for requested courts on bookingDate.
+        var scheduledByCourt = (await _context.CourtMaintenanceSchedules
+                .Where(m => courtIdList.Contains(m.CourtId)
+                    && m.StartDate <= bookingDate
+                    && m.EndDate >= bookingDate)
+                .ToListAsync())
+            .GroupBy(m => m.CourtId)
+            .ToDictionary(g => g.Key, g => g.ToList());
+
         var result = new Dictionary<int, List<SlotAvailability>>();
         foreach (var courtId in courtIdList)
         {
             bookedByCourt.TryGetValue(courtId, out var bookedDict);
             var bookedSlotIds = bookedDict?.Keys.ToList() ?? new List<int>();
-            maintenanceByCourt.TryGetValue(courtId, out var maintenanceDict);
+            maintenanceByCourt.TryGetValue(courtId, out var standingDict);
+            var mergedMaintenance = standingDict != null
+                ? new Dictionary<int, string?>(standingDict)
+                : new Dictionary<int, string?>();
 
-            result[courtId] = BuildAvailability(timeSlots, bookedSlotIds, maintenanceDict ?? new Dictionary<int, string?>(), bookedDict);
+            if (scheduledByCourt.TryGetValue(courtId, out var courtSchedules))
+            {
+                foreach (var schedule in courtSchedules)
+                {
+                    var mStart = schedule.StartTime ?? TimeSpan.Zero;
+                    var mEnd = (schedule.EndTime == null || schedule.EndTime == TimeSpan.Zero) ? TimeSpan.FromHours(24) : schedule.EndTime.Value;
+
+                    foreach (var ts in timeSlots)
+                    {
+                        var tsEnd = ts.EndTime == TimeSpan.Zero ? TimeSpan.FromHours(24) : ts.EndTime;
+                        if (ts.StartTime < mEnd && tsEnd > mStart)
+                        {
+                            mergedMaintenance[ts.Id] = !string.IsNullOrWhiteSpace(schedule.Reason)
+                                ? schedule.Reason
+                                : (mergedMaintenance.GetValueOrDefault(ts.Id) ?? "Scheduled Maintenance");
+                        }
+                    }
+                }
+            }
+
+            result[courtId] = BuildAvailability(timeSlots, bookedSlotIds, mergedMaintenance, bookedDict);
         }
 
         return result;

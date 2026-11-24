@@ -4,7 +4,20 @@
     ViewData["Title"] = "Manage Courts";
 }
 
-<h1>Manage Courts</h1>
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <div>
+        <h1 class="mb-0">Manage Courts</h1>
+        <p class="text-muted small mb-0">View courts, toggle operational status, and manage maintenance closures.</p>
+    </div>
+    <div class="d-flex gap-2">
+        <a asp-page="Maintenance" class="btn btn-outline-warning">
+            <i class="bi bi-tools me-1"></i>Court Maintenance
+        </a>
+        <a asp-page="Create" class="btn btn-primary">
+            <i class="bi bi-plus-lg me-1"></i>Add Court
+        </a>
+    </div>
+</div>
 
 @if (!string.IsNullOrEmpty(Model.StatusMessage))
 {
@@ -13,10 +26,6 @@
         <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
     </div>
 }
-
-<p>
-    <a asp-page="Create" class="btn btn-primary">+ Add Court</a>
-</p>
 
 @if (!Model.Courts.Any())
 {
@@ -38,6 +47,7 @@ else
             @foreach (var court in Model.Courts)
             {
                 var imgUrl = Model.CourtImageUrls.GetValueOrDefault(court.Id);
+                var hasScheduledMaint = Model.UpcomingMaintenanceCounts.TryGetValue(court.Id, out var maintCount) && maintCount > 0;
                 <tr>
                     <td data-label="Image" style="width:80px">
                         @if (imgUrl is not null)
@@ -55,8 +65,9 @@ else
                             </div>
                         }
                     </td>
-                    <td data-label="Description">
-                        <div>@court.Description</div>
+                    <td data-label="Name">
+                        <div class="fw-bold">@court.Name</div>
+                        <div class="text-muted small">@court.Description</div>
                         @if (!string.IsNullOrWhiteSpace(court.Features))
                         {
                             <div class="d-flex flex-wrap gap-1 mt-1">
@@ -66,6 +77,9 @@ else
                                 }
                             </div>
                         }
+                    </td>
+                    <td data-label="Description">
+                        <div>@court.Description</div>
                     </td>
                     <td data-label="Status">
                         @if (court.Status == PickleBallBooking.Models.CourtStatus.Active)
@@ -82,9 +96,20 @@ else
                                 </div>
                             }
                         }
+                        @if (hasScheduledMaint)
+                        {
+                            <div class="mt-1">
+                                <a asp-page="Maintenance" asp-route-selectedCourtId="@court.Id" class="badge bg-warning text-dark text-decoration-none" title="View scheduled maintenance windows">
+                                    <i class="bi bi-tools me-1"></i>@maintCount Scheduled Maint
+                                </a>
+                            </div>
+                        }
                     </td>
                     <td class="pb-actions-cell">
                         <div class="pb-actions">
+                            <a asp-page="Maintenance" asp-route-selectedCourtId="@court.Id" class="btn btn-sm btn-outline-warning" title="Manage maintenance schedule for this court">
+                                <i class="bi bi-tools me-1"></i>Maintenance
+                            </a>
                             <a asp-page="Edit" asp-route-id="@court.Id" class="btn btn-sm btn-outline-primary">Edit</a>
                             <form method="post" asp-page-handler="ToggleStatus" asp-route-id="@court.Id">
                                 @if (court.Status == PickleBallBooking.Models.CourtStatus.Active)

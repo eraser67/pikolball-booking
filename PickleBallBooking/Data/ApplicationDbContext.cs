@@ -66,6 +66,9 @@ public class ApplicationDbContext : IdentityDbContext<IdentityUser>
 
     public DbSet<CourtTimeSlot> CourtTimeSlots => Set<CourtTimeSlot>();
 
+    /// <summary>Scheduled date-specific and date-range maintenance windows for courts.</summary>
+    public DbSet<CourtMaintenanceSchedule> CourtMaintenanceSchedules => Set<CourtMaintenanceSchedule>();
+
     public DbSet<Organization> Organizations => Set<Organization>();
 
     public DbSet<OrganizationMember> OrganizationMembers => Set<OrganizationMember>();
@@ -149,6 +152,8 @@ public class ApplicationDbContext : IdentityDbContext<IdentityUser>
         typeof(TenantPaymentOption),
         // Tenant-specific time slot status overrides
         typeof(TenantTimeSlot),
+        // Scheduled date-specific court maintenance
+        typeof(CourtMaintenanceSchedule),
     };
 
     public override int SaveChanges()
@@ -463,6 +468,21 @@ public class ApplicationDbContext : IdentityDbContext<IdentityUser>
 
         modelBuilder.Entity<BookingTimeSlot>()
             .HasQueryFilter(bts => CurrentOrganizationId != null && bts.OrganizationId == CurrentOrganizationId);
+
+        modelBuilder.Entity<CourtMaintenanceSchedule>(entity =>
+        {
+            entity.HasQueryFilter(m => CurrentOrganizationId != null && m.OrganizationId == CurrentOrganizationId);
+
+            entity.HasOne(m => m.Court)
+                .WithMany()
+                .HasForeignKey(m => m.CourtId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasOne(m => m.Organization)
+                .WithMany()
+                .HasForeignKey(m => m.OrganizationId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
 
         // Phase 25: payment entity filters.
         modelBuilder.Entity<Payment>(entity =>
