@@ -1,4 +1,4 @@
-@using PickleBallBooking.Services
+﻿@using PickleBallBooking.Services
 @inject ITenantContext TenantCtx
 @inject IOrganizationService OrgSvc
 @inject ICourtImageStorage ImageStorage
@@ -316,6 +316,7 @@
                         <li><a asp-area="" asp-page="/Availability/Index">Courts</a></li>
                         <li><a asp-area="" asp-page="/Booking/Index">Book a Court</a></li>
                         <li><a asp-area="" asp-page="/Booking/Lookup">My Booking</a></li>
+                        <li><a asp-area="" asp-page="/Policy">Booking Policy</a></li>
                     </ul>
                 </div>
                 <div class="col-6 col-lg-4">

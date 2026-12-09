@@ -137,8 +137,25 @@ public class Organization
     [MaxLength(300)]
     public string? AnnouncementText { get; set; }
 
-    /// <summary>When true, the announcement banner is displayed to all visitors.</summary>
+        /// <summary>When true, the announcement banner is displayed to all visitors.</summary>
     public bool ShowAnnouncementBanner { get; set; } = false;
+
+    // ── Booking Policy ─────────────────────────────────────────────────────
+
+    /// <summary>
+    /// Optional heading shown at the top of the public /policy page,
+    /// e.g. "Pickleball Booking Policy". Falls back to a default heading when null.
+    /// </summary>
+    [MaxLength(200)]
+    public string? PolicyTitle { get; set; }
+
+    /// <summary>
+    /// Free-text booking / rescheduling policy for this venue, shown on the
+    /// public /policy page. Plain text; line breaks are preserved when rendered.
+    /// Null or empty means the tenant has not published a policy.
+    /// </summary>
+    [MaxLength(8000)]
+    public string? PolicyText { get; set; }
 
     // ── AI Payment Verification ────────────────────────────────────────────
 

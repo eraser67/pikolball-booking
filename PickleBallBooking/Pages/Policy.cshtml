@@ -1,0 +1,44 @@
+@page
+@model PickleBallBooking.Pages.PolicyModel
+@{
+    var heading = string.IsNullOrWhiteSpace(Model.PolicyTitle) ? "Booking Policy" : Model.PolicyTitle;
+    ViewData["Title"] = heading;
+}
+
+<section class="pb-section">
+    <div class="container">
+        <div class="row justify-content-center">
+            <div class="col-lg-8">
+                <h1 class="pb-section-title">@heading</h1>
+
+                @if (string.IsNullOrWhiteSpace(Model.PolicyText))
+                {
+                    <p class="text-muted fst-italic">
+                        No booking policy has been published yet. Please contact us for details.
+                    </p>
+                }
+                else
+                {
+                    @* Plain text: preserve the tenant's line breaks without allowing raw HTML. *@
+                    <div class="pb-policy-body">
+                        @foreach (var paragraph in Model.PolicyText.Split("\n"))
+                        {
+                            <p>@paragraph</p>
+                        }
+                    </div>
+                }
+
+                <div class="mt-4">
+                    <a asp-page="/Index" class="btn btn-outline-secondary">
+                        <i class="bi bi-arrow-left me-1"></i>Back to home
+                    </a>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+
+<style>
+    .pb-policy-body p { margin-bottom: .75rem; line-height: 1.7; }
+    .pb-policy-body p:empty { display: none; }
+</style>
