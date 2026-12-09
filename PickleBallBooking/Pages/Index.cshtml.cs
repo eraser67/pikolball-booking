@@ -71,6 +71,9 @@ namespace PickleBallBooking.Pages
         public bool ShowHowItWorksSection { get; set; } = true;
         public bool ShowWhyUsSection      { get; set; } = true;
         public bool ShowFaqSection        { get; set; } = true;
+
+        /// <summary>Tenant-managed FAQs, shown after the built-in app-help FAQs.</summary>
+        public List<FaqItem> TenantFaqs { get; set; } = new();
         public bool ShowLocationSection   { get; set; } = true;
 
         // ── Amenities ──
@@ -119,6 +122,12 @@ namespace PickleBallBooking.Pages
                 OpeningHours           = org.OpeningHours;
                 AnnouncementText       = org.AnnouncementText;
                 ShowAnnouncementBanner = org.ShowAnnouncementBanner;
+
+                // Tenant-managed FAQs (rendered after the built-in app-help FAQs).
+                if (org.ShowFaqSection)
+                {
+                    TenantFaqs = await _organizationService.GetCurrentFaqsAsync();
+                }
 
                 // Load upcoming activities if the tenant has opted in.
                 if (org.ShowActivitiesOnHome)

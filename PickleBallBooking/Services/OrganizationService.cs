@@ -171,6 +171,19 @@ public interface IOrganizationService
     /// Enables or disables the AI payment verification agent for the CURRENT tenant organization.
     /// </summary>
     Task<bool> UpdateAiPaymentVerificationAsync(bool enabled, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Updates the booking policy (title + body) for the CURRENT tenant organization.
+    /// Null or empty clears the policy. Returns false when no tenant is resolved
+    /// or the title/body exceed the column limits.
+    /// </summary>
+    Task<bool> UpdateCurrentPolicyAsync(string? title, string? text, CancellationToken cancellationToken = default);
+
+    Task<List<FaqItem>> GetCurrentFaqsAsync(bool includeInactive = false, CancellationToken cancellationToken = default);
+    Task<FaqItem?> AddCurrentFaqAsync(string question, string answer, CancellationToken cancellationToken = default);
+    Task<bool> UpdateCurrentFaqAsync(int id, string question, string answer, bool isActive, CancellationToken cancellationToken = default);
+    Task<bool> DeleteCurrentFaqAsync(int id, CancellationToken cancellationToken = default);
+    Task<bool> MoveCurrentFaqAsync(int id, bool moveUp, CancellationToken cancellationToken = default);
 }
 
 
@@ -833,8 +846,138 @@ public sealed class OrganizationService : IOrganizationService
 
         if (member is null) return false;
 
-        member.Role = newRole;
+                member.Role = newRole;
         await _context.SaveChangesAsync(ct);
         return true;
+    }
+
+    public async Task<bool> UpdateCurrentPolicyAsync(string? title, string? text, CancellationToken cancellationToken = default)
+    {
+        var id = _tenantContext.OrganizationId;
+        if (id is null) return false;
+
+        var organization = await _context.Organizations
+            .FirstOrDefaultAsync(o => o.Id == id.Value, cancellationToken);
+        if (organization is null) return false;
+
+        var cleanTitle = string.IsNullOrWhiteSpace(title) ? null : title.Trim();
+        var cleanText  = string.IsNullOrWhiteSpace(text)  ? null : text.Trim();
+
+        if (cleanTitle is { Length: > 200 }) return false;
+        if (cleanText  is { Length: > 8000 }) return false;
+
+        organization.PolicyTitle = cleanTitle;
+        organization.PolicyText  = cleanText;
+        organization.UpdatedAt   = DateTime.UtcNow;
+
+        await _context.SaveChangesAsync(cancellationToken);
+        return true;
+    }
+
+    public async Task<List<FaqItem>> GetCurrentFaqsAsync(bool includeInactive = false, CancellationToken cancellationToken = default)
+    {
+        var id = _tenantContext.OrganizationId;
+        if (id is null) return new List<FaqItem>();
+
+        var query = _context.FaqItems.AsNoTracking().Where(f => f.OrganizationId == id.Value);
+        if (!includeInactive) query = query.Where(f => f.IsActive);
+
+        return await query.OrderBy(f => f.DisplayOrder).ThenBy(f => f.Id).ToListAsync(cancellationToken);
+    }
+
+    public async Task<FaqItem?> AddCurrentFaqAsync(string question, string answer, CancellationToken cancellationToken = default)
+    {
+        var id = _tenantContext.OrganizationId;
+        if (id is null) return null;
+        if (!TryNormalizeFaqInput(question, answer, out var q, out var a)) return null;
+
+        var maxOrder = await _context.FaqItems
+            .Where(f => f.OrganizationId == id.Value)
+            .Select(f => (int?)f.DisplayOrder)
+            .MaxAsync(cancellationToken) ?? -1;
+
+        var now = DateTime.UtcNow;
+        var item = new FaqItem
+        {
+            OrganizationId = id.Value,
+            Question = q,
+            Answer = a,
+            DisplayOrder = maxOrder + 1,
+            IsActive = true,
+            CreatedAt = now,
+            UpdatedAt = now
+        };
+
+        _context.FaqItems.Add(item);
+        await _context.SaveChangesAsync(cancellationToken);
+        return item;
+    }
+
+    public async Task<bool> UpdateCurrentFaqAsync(int id, string question, string answer, bool isActive, CancellationToken cancellationToken = default)
+    {
+        var orgId = _tenantContext.OrganizationId;
+        if (orgId is null) return false;
+        if (!TryNormalizeFaqInput(question, answer, out var q, out var a)) return false;
+
+        var item = await _context.FaqItems
+            .FirstOrDefaultAsync(f => f.Id == id && f.OrganizationId == orgId.Value, cancellationToken);
+        if (item is null) return false;
+
+        item.Question = q;
+        item.Answer = a;
+        item.IsActive = isActive;
+        item.UpdatedAt = DateTime.UtcNow;
+
+        await _context.SaveChangesAsync(cancellationToken);
+        return true;
+    }
+
+    public async Task<bool> DeleteCurrentFaqAsync(int id, CancellationToken cancellationToken = default)
+    {
+        var orgId = _tenantContext.OrganizationId;
+        if (orgId is null) return false;
+
+        var item = await _context.FaqItems
+            .FirstOrDefaultAsync(f => f.Id == id && f.OrganizationId == orgId.Value, cancellationToken);
+        if (item is null) return false;
+
+        _context.FaqItems.Remove(item);
+        await _context.SaveChangesAsync(cancellationToken);
+        return true;
+    }
+
+    public async Task<bool> MoveCurrentFaqAsync(int id, bool moveUp, CancellationToken cancellationToken = default)
+    {
+        var orgId = _tenantContext.OrganizationId;
+        if (orgId is null) return false;
+
+        var items = await _context.FaqItems
+            .Where(f => f.OrganizationId == orgId.Value)
+            .OrderBy(f => f.DisplayOrder).ThenBy(f => f.Id)
+            .ToListAsync(cancellationToken);
+
+        var index = items.FindIndex(f => f.Id == id);
+        if (index < 0) return false;
+
+        var target = moveUp ? index - 1 : index + 1;
+        if (target < 0 || target >= items.Count) return false;
+
+        var current = items[index];
+        var neighbour = items[target];
+        var now = DateTime.UtcNow;
+
+        (current.DisplayOrder, neighbour.DisplayOrder) = (neighbour.DisplayOrder, current.DisplayOrder);
+        current.UpdatedAt = now;
+        neighbour.UpdatedAt = now;
+
+        await _context.SaveChangesAsync(cancellationToken);
+        return true;
+    }
+
+    private static bool TryNormalizeFaqInput(string? question, string? answer, out string q, out string a)
+    {
+        q = (question ?? string.Empty).Trim();
+        a = (answer ?? string.Empty).Trim();
+        return q.Length is > 0 and <= 200 && a.Length is > 0 and <= 1000;
     }
 }

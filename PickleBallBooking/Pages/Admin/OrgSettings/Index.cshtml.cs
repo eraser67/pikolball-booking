@@ -50,8 +50,11 @@ public class IndexModel : PageModel
     [BindProperty]
     public SettingsInput Input { get; set; } = new();
 
-    [TempData]
+        [TempData]
     public string? StatusMessage { get; set; }
+
+    /// <summary>All FAQ items for the current tenant, including inactive ones (admin view).</summary>
+    public List<FaqItem> Faqs { get; set; } = new();
 
     public async Task<IActionResult> OnGetAsync()
     {
@@ -96,6 +99,10 @@ public class IndexModel : PageModel
         Input.ShowAnnouncementBanner = organization.ShowAnnouncementBanner;
         Input.EnableAiPaymentVerification = organization.EnableAiPaymentVerification;
 
+        // Booking policy
+        Input.PolicyTitle = organization.PolicyTitle;
+        Input.PolicyText  = organization.PolicyText;
+
         CurrentLogoUrl      = _imageStorage.GetPublicUrl(organization.LogoPath);
         CurrentHeroImageUrl = _imageStorage.GetPublicUrl(organization.HeroImagePath);
 
@@ -110,8 +117,11 @@ public class IndexModel : PageModel
             CurrentQRCodeUrl    = _proofStorage.GetQRCodePublicUrl(paySettings.QRCodeImagePath);
         }
 
-        // Phase 26: load subscription for read-only display.
+                // Phase 26: load subscription for read-only display.
         CurrentSubscription = await _subscriptionService.GetCurrentAsync();
+
+        // Tenant-managed homepage FAQs (include inactive so admins can re-enable them).
+        Faqs = await _organizationService.GetCurrentFaqsAsync(includeInactive: true);
 
         return Page();
     }
@@ -296,8 +306,52 @@ public class IndexModel : PageModel
         var paySettings = await _paymentService.GetPaymentSettingsAsync();
         if (paySettings is not null)
         {
-            CurrentQRCodeUrl = _proofStorage.GetQRCodePublicUrl(paySettings.QRCodeImagePath);
+                        CurrentQRCodeUrl = _proofStorage.GetQRCodePublicUrl(paySettings.QRCodeImagePath);
         }
+    }
+
+    // ── Booking policy ──────────────────────────────────────────────────────
+
+    public async Task<IActionResult> OnPostSavePolicyAsync(string? policyTitle, string? policyText)
+    {
+        var ok = await _organizationService.UpdateCurrentPolicyAsync(policyTitle, policyText);
+        TempData["PolicyStatus"] = ok
+            ? "Booking policy saved."
+            : "Could not save the policy — the title must be 200 characters or fewer and the text 8000 or fewer.";
+        return RedirectToPage();
+    }
+
+    // ── Homepage FAQ management ─────────────────────────────────────────────
+
+    public async Task<IActionResult> OnPostAddFaqAsync(string question, string answer)
+    {
+        var created = await _organizationService.AddCurrentFaqAsync(question, answer);
+        TempData["FaqStatus"] = created is null
+            ? "Enter a question (up to 200 characters) and an answer (up to 1000 characters)."
+            : "FAQ added.";
+        return RedirectToPage();
+    }
+
+    public async Task<IActionResult> OnPostUpdateFaqAsync(int id, string question, string answer, bool isActive)
+    {
+        var ok = await _organizationService.UpdateCurrentFaqAsync(id, question, answer, isActive);
+        TempData["FaqStatus"] = ok
+            ? "FAQ updated."
+            : "Could not update that FAQ — check the question and answer lengths.";
+        return RedirectToPage();
+    }
+
+    public async Task<IActionResult> OnPostDeleteFaqAsync(int id)
+    {
+        var ok = await _organizationService.DeleteCurrentFaqAsync(id);
+        TempData["FaqStatus"] = ok ? "FAQ deleted." : "Could not delete that FAQ.";
+        return RedirectToPage();
+    }
+
+    public async Task<IActionResult> OnPostMoveFaqAsync(int id, bool moveUp)
+    {
+        await _organizationService.MoveCurrentFaqAsync(id, moveUp);
+        return RedirectToPage();
     }
 
     public class SettingsInput
@@ -412,6 +466,15 @@ public class IndexModel : PageModel
 
         [Display(Name = "Show announcement banner")]
         public bool ShowAnnouncementBanner { get; set; } = false;
+
+                // Booking Policy
+        [MaxLength(200)]
+        [Display(Name = "Policy Title")]
+        public string? PolicyTitle { get; set; }
+
+        [MaxLength(8000)]
+        [Display(Name = "Policy Text")]
+        public string? PolicyText { get; set; }
 
         // AI
         [Display(Name = "Enable AI Payment Verification")]

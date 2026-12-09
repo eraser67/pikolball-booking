@@ -436,6 +436,141 @@
 </form>
 
 <!-- ── SUBSCRIPTION (read-only) ──────────────────────────────────── -->
+<!-- ===================== BOOKING POLICY ===================== -->
+<div class="col-lg-7 mt-4">
+    <hr />
+    <h5 class="mb-1">Booking Policy</h5>
+    <p class="text-muted small mb-3">
+        Shown to players on your public
+        <a asp-page="/Policy" target="_blank">policy page</a>.
+        Leave blank to hide the policy.
+    </p>
+
+    @if (TempData["PolicyStatus"] is string policyStatus)
+    {
+        <div class="alert alert-info py-2">@policyStatus</div>
+    }
+
+    <form method="post" asp-page-handler="SavePolicy">
+        <div class="mb-2">
+            <label class="form-label" for="policyTitle">Title</label>
+            <input class="form-control" id="policyTitle" name="policyTitle"
+                   value="@Model.Input.PolicyTitle" maxlength="200"
+                   placeholder="Pickleball Booking Policy" />
+        </div>
+        <div class="mb-2">
+            <label class="form-label" for="policyText">Policy text</label>
+            <textarea class="form-control" id="policyText" name="policyText" rows="16"
+                      maxlength="8000"
+                      placeholder="Paste your booking and rescheduling policy here...">@Model.Input.PolicyText</textarea>
+            <div class="form-text">
+                Plain text. Each line break becomes a new paragraph on the public page.
+            </div>
+        </div>
+        <button type="submit" class="btn btn-primary">
+            <i class="bi bi-floppy me-1"></i>Save Policy
+        </button>
+    </form>
+</div>
+
+<!-- ===================== HOMEPAGE FAQs ===================== -->
+<div class="col-lg-7 mt-4">
+    <hr />
+    <h5 class="mb-1">Homepage FAQs</h5>
+    <p class="text-muted small mb-3">
+        These appear on your home page <strong>after</strong> the built-in help FAQs
+        (which are always shown and cannot be removed).
+    </p>
+
+    @if (TempData["FaqStatus"] is string faqStatus)
+    {
+        <div class="alert alert-info py-2">@faqStatus</div>
+    }
+
+    @if (Model.Faqs.Count == 0)
+    {
+        <p class="text-muted fst-italic">No custom FAQs yet.</p>
+    }
+    else
+    {
+        <table class="table table-sm align-middle">
+            <thead>
+                <tr>
+                    <th style="width:30%">Question</th>
+                    <th style="width:40%">Answer</th>
+                    <th style="width:8%">Active</th>
+                    <th style="width:22%"></th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var faq in Model.Faqs)
+                {
+                    <tr>
+                        <td>
+                            <form method="post" asp-page-handler="UpdateFaq" id="faqForm-@faq.Id">
+                                <input type="hidden" name="id" value="@faq.Id" />
+                                <input class="form-control form-control-sm" name="question"
+                                       value="@faq.Question" maxlength="200" required />
+                            </form>
+                        </td>
+                        <td>
+                            <textarea class="form-control form-control-sm" name="answer" form="faqForm-@faq.Id"
+                                      rows="2" maxlength="1000" required>@faq.Answer</textarea>
+                        </td>
+                        <td class="text-center">
+                            <input type="checkbox" class="form-check-input" name="isActive"
+                                   form="faqForm-@faq.Id" value="true" @(faq.IsActive ? "checked" : null) />
+                        </td>
+                        <td class="text-nowrap">
+                            <button type="submit" class="btn btn-sm btn-primary" form="faqForm-@faq.Id">
+                                <i class="bi bi-check-lg"></i>
+                            </button>
+                            <form method="post" asp-page-handler="MoveFaq" class="d-inline">
+                                <input type="hidden" name="id" value="@faq.Id" />
+                                <input type="hidden" name="moveUp" value="true" />
+                                <button type="submit" class="btn btn-sm btn-outline-secondary" title="Move up">
+                                    <i class="bi bi-arrow-up"></i>
+                                </button>
+                            </form>
+                            <form method="post" asp-page-handler="MoveFaq" class="d-inline">
+                                <input type="hidden" name="id" value="@faq.Id" />
+                                <input type="hidden" name="moveUp" value="false" />
+                                <button type="submit" class="btn btn-sm btn-outline-secondary" title="Move down">
+                                    <i class="bi bi-arrow-down"></i>
+                                </button>
+                            </form>
+                            <form method="post" asp-page-handler="DeleteFaq" class="d-inline"
+                                  onsubmit="return confirm('Delete this FAQ?');">
+                                <input type="hidden" name="id" value="@faq.Id" />
+                                <button type="submit" class="btn btn-sm btn-outline-danger" title="Delete">
+                                    <i class="bi bi-trash"></i>
+                                </button>
+                            </form>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+
+    <h6 class="mt-4 mb-2">Add a FAQ</h6>
+    <form method="post" asp-page-handler="AddFaq" class="row g-2">
+        <div class="col-md-12">
+            <input class="form-control" name="question" placeholder="Question (max 200 characters)"
+                   maxlength="200" required />
+        </div>
+        <div class="col-md-12">
+            <textarea class="form-control" name="answer" rows="2"
+                      placeholder="Answer (max 1000 characters)" maxlength="1000" required></textarea>
+        </div>
+        <div class="col-md-12">
+            <button type="submit" class="btn btn-primary">
+                <i class="bi bi-plus-lg me-1"></i>Add FAQ
+            </button>
+        </div>
+    </form>
+</div>
+
 <div class="col-lg-7 mt-4">
     <hr />
     <h5 class="mb-3">Subscription</h5>

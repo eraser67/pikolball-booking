@@ -849,6 +849,47 @@ namespace PickleBallBooking.Data.Migrations
                     b.ToTable("CourtTimeSlots");
                 });
 
+            modelBuilder.Entity("PickleBallBooking.Models.FaqItem", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Answer")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("DisplayOrder")
+                        .HasColumnType("integer");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean");
+
+                    b.Property<int>("OrganizationId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Question")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OrganizationId", "DisplayOrder")
+                        .HasDatabaseName("IX_FaqItem_OrganizationId_DisplayOrder");
+
+                    b.ToTable("FaqItems");
+                });
+
             modelBuilder.Entity("PickleBallBooking.Models.MatchScoreAudit", b =>
                 {
                     b.Property<int>("Id")
@@ -985,6 +1026,14 @@ namespace PickleBallBooking.Data.Migrations
                         .HasColumnType("character varying(256)");
 
                     b.Property<string>("OpeningHours")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("PolicyText")
+                        .HasMaxLength(8000)
+                        .HasColumnType("character varying(8000)");
+
+                    b.Property<string>("PolicyTitle")
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
 
@@ -2052,6 +2101,15 @@ namespace PickleBallBooking.Data.Migrations
                     b.Navigation("Court");
 
                     b.Navigation("TimeSlot");
+                });
+
+            modelBuilder.Entity("PickleBallBooking.Models.FaqItem", b =>
+                {
+                    b.HasOne("PickleBallBooking.Models.Organization", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("PickleBallBooking.Models.MatchScoreAudit", b =>

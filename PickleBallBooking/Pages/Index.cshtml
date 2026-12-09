@@ -761,10 +761,28 @@
                     <div id="faq5" class="accordion-collapse collapse"
                          aria-labelledby="faqHeading5" data-bs-parent="#homeFaq">
                         <div class="accordion-body">
-                            We accept manual mobile wallet transfers such as GCash, Maya, and online bank transfers with fast verification.
+                                                        We accept manual mobile wallet transfers such as GCash, Maya, and online bank transfers with fast verification.
                         </div>
                     </div>
                 </div>
+                @{ var tenantFaqIndex = 1; }
+                @foreach (var faq in Model.TenantFaqs)
+                {
+                    var faqId = $"tenantFaq{tenantFaqIndex++}";
+                    <div class="accordion-item">
+                        <h3 class="accordion-header" id="faqHeading-@faqId">
+                            <button class="accordion-button collapsed" type="button"
+                                    data-bs-toggle="collapse" data-bs-target="#@faqId"
+                                    aria-expanded="false" aria-controls="@faqId">
+                                @faq.Question
+                            </button>
+                        </h3>
+                        <div id="@faqId" class="accordion-collapse collapse"
+                             aria-labelledby="faqHeading-@faqId" data-bs-parent="#homeFaq">
+                            <div class="accordion-body">@faq.Answer</div>
+                        </div>
+                    </div>
+                }
             </div>
         </div>
     </div>

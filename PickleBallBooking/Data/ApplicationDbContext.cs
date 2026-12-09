@@ -81,8 +81,13 @@ public class ApplicationDbContext : IdentityDbContext<IdentityUser>
     /// <summary>Tenant-configured payment options (GCash, Maya, Bank QR, etc.). Each has its own QR image.</summary>
     public DbSet<TenantPaymentOption> TenantPaymentOptions => Set<TenantPaymentOption>();
 
-    /// <summary>Tenant-specific time slot status overrides (Active/Inactive per tenant).</summary>
+        /// <summary>Tenant-specific time slot status overrides (Active/Inactive per tenant).</summary>
     public DbSet<TenantTimeSlot> TenantTimeSlots => Set<TenantTimeSlot>();
+
+    /// <summary>
+    /// Tenant-managed homepage FAQ entries, appended after the fixed app-help FAQs.
+    /// </summary>
+    public DbSet<FaqItem> FaqItems => Set<FaqItem>();
 
     // Phase 26: subscription tables (global — no tenant query filter)
     public DbSet<SubscriptionPlan> SubscriptionPlans => Set<SubscriptionPlan>();
@@ -152,8 +157,10 @@ public class ApplicationDbContext : IdentityDbContext<IdentityUser>
         typeof(TenantPaymentOption),
         // Tenant-specific time slot status overrides
         typeof(TenantTimeSlot),
-        // Scheduled date-specific court maintenance
+                // Scheduled date-specific court maintenance
         typeof(CourtMaintenanceSchedule),
+        // Tenant-managed homepage FAQs
+        typeof(FaqItem),
     };
 
     public override int SaveChanges()
@@ -561,6 +568,25 @@ public class ApplicationDbContext : IdentityDbContext<IdentityUser>
                 .OnDelete(DeleteBehavior.Restrict);
 
             entity.HasQueryFilter(tts => CurrentOrganizationId != null && tts.OrganizationId == CurrentOrganizationId);
+        });
+
+        // Tenant-managed homepage FAQs (appended after the fixed app-help FAQs).
+        modelBuilder.Entity<FaqItem>(entity =>
+        {
+            entity.HasKey(f => f.Id);
+
+            entity.Property(f => f.Question).HasMaxLength(200).IsRequired();
+            entity.Property(f => f.Answer).HasMaxLength(1000).IsRequired();
+
+            entity.HasIndex(f => new { f.OrganizationId, f.DisplayOrder })
+                .HasDatabaseName("IX_FaqItem_OrganizationId_DisplayOrder");
+
+            entity.HasOne<Organization>()
+                .WithMany()
+                .HasForeignKey(f => f.OrganizationId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasQueryFilter(f => CurrentOrganizationId != null && f.OrganizationId == CurrentOrganizationId);
         });
 
         // Phase 26: subscription plan + subscription configuration.
